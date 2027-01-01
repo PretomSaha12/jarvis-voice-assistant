@@ -1,6 +1,6 @@
 # Jarvis: a private AI voice assistant on my own server
 
-Jarvis runs on a Linux server with a graphics card in my home. I talk to it from a phone or a laptop. It can read my calendar and reminders, change files and run code in a sandbox. There is no public port, every device has its own key, and anything that changes something waits for my yes. Code enforces that, not the AI.
+Jarvis runs on a Linux server with a graphics card in my home. I talk to it from a phone or a laptop. It can read my calendar and reminders, change files and run code in a sandbox. There is no public port, every device has its own key, and anything that changes something needs my clear order or my yes. Code enforces that, not the AI.
 
 **Live since December 2026.** This is a showcase. The system itself is in a private repository, because that one holds the addresses, security details and notes of a real home. Everything here is a shortened or cleaned copy, and it has its own tests.
 
