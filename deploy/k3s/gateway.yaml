@@ -1,0 +1,81 @@
+# Written and checked offline, not deployed. Jarvis runs on Docker Compose today.
+# "restricted" is the strictest Pod Security level: the cluster itself refuses a pod that runs as
+# root, keeps a capability, or takes a port of the machine.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: jarvis
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway
+  namespace: jarvis
+  labels: {app.kubernetes.io/name: gateway}
+spec:
+  # One, never more: turns wait for each other in this program's own memory.
+  # Recreate stops the old one first, so two never answer side by side.
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app.kubernetes.io/name: gateway}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: gateway}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: gateway
+          image: jarvis-gateway:example
+          imagePullPolicy: Never       # built on the machine; never looked up on a public registry
+          ports:
+            - {name: http, containerPort: 8080}
+          env:
+            - name: BIND_HOST          # the pod's own address; the program refuses 0.0.0.0
+              valueFrom: {fieldRef: {fieldPath: status.podIP}}
+            - name: DEVICE_KEYS
+              valueFrom: {secretKeyRef: {name: keys, key: DEVICE_KEYS}}
+            - name: GATEWAY_ORCHESTRATOR_KEY
+              valueFrom: {secretKeyRef: {name: keys, key: GATEWAY_ORCHESTRATOR_KEY}}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 100m, memory: 64Mi}
+            limits: {cpu: "1", memory: 384Mi}
+          startupProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 5
+            failureThreshold: 12
+          readinessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 30
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {medium: Memory, sizeLimit: 64Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway
+  namespace: jarvis
+spec:
+  type: ClusterIP                      # inside the cluster only, never a NodePort or a load balancer
+  selector: {app.kubernetes.io/name: gateway}
+  ports:
+    - {name: http, port: 8080, targetPort: http}

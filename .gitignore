@@ -1,0 +1,12 @@
+.env
+*.env
+!*.env.example
+secrets/
+*.tfvars
+backend.hcl
+*.tfstate*
+*.tfplan
+.terraform/
+__pycache__/
+.venv/
+.DS_Store

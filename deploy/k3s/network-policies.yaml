@@ -1,0 +1,43 @@
+# Written and checked offline, not deployed.
+# Everything is closed first. Then each connection that Jarvis uses is opened by name.
+# Not listed, and so closed: name lookups, the internet, the Kubernetes API and the home network.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: deny-all
+  namespace: jarvis
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: gateway-to-orchestrator
+  namespace: jarvis
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: gateway}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: orchestrator}
+      ports:
+        - {protocol: TCP, port: 8081}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: orchestrator-from-gateway
+  namespace: jarvis
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: orchestrator}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: gateway}
+      ports:
+        - {protocol: TCP, port: 8081}

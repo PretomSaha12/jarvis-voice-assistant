@@ -1,0 +1,72 @@
+# Reference copy: the hardening pattern that every container of Jarvis follows.
+# The application images are in the private repository, so this file does not start by itself.
+# Addresses and ports are examples. Real values live in an env file that Git ignores.
+name: jarvis
+
+x-hardened: &hardened
+  restart: unless-stopped
+  read_only: true                      # nothing in the image can be changed while it runs
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: {max-size: 10m, max-file: "3"}
+
+services:
+  gateway:
+    <<: *hardened
+    image: jarvis-gateway:${IMAGE_TAG:?Set IMAGE_TAG}
+    user: "10001:10001"
+    environment:
+      BIND_HOST: 172.30.10.10          # a literal address; the program refuses 0.0.0.0
+      DEVICE_KEYS: ${DEVICE_KEYS:?Set DEVICE_KEYS in an ignored env file}
+      GATEWAY_ORCHESTRATOR_KEY: ${GATEWAY_ORCHESTRATOR_KEY:?Set GATEWAY_ORCHESTRATOR_KEY in an ignored env file}
+      ORCHESTRATOR_URL: http://172.30.10.11:8081
+      ALLOWED_UPSTREAMS: 172.30.10.11
+    ports:
+      # The only published port, on the private network's address. Without TAILNET_IP nothing starts,
+      # so a missing setting can never turn into a port that is open to everybody.
+      - "${TAILNET_IP:?Set TAILNET_IP in an ignored env file}:8080:8080"
+    networks:
+      internal: {ipv4_address: 172.30.10.10}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://172.30.10.10:8080/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  orchestrator:
+    <<: *hardened
+    image: jarvis-orchestrator:${IMAGE_TAG:?Set IMAGE_TAG}
+    user: "10001:10001"
+    init: true
+    environment:
+      BIND_HOST: 172.30.10.11
+      GATEWAY_ORCHESTRATOR_KEY: ${GATEWAY_ORCHESTRATOR_KEY:?Set GATEWAY_ORCHESTRATOR_KEY in an ignored env file}
+      RISK_POLICY: "1"
+    networks:
+      internal: {ipv4_address: 172.30.10.11}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://172.30.10.11:8081/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  broker:
+    <<: *hardened
+    image: eclipse-mosquitto:2.0.22
+    user: "1883:1883"
+    volumes:
+      - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./secrets/mosquitto.passwd:/mosquitto/config/passwords:ro
+    networks:
+      internal: {ipv4_address: 172.30.10.12}
+
+networks:
+  internal:
+    ipam:
+      config:
+        - subnet: 172.30.10.0/24
